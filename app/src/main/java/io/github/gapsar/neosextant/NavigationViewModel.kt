@@ -34,8 +34,8 @@ class NavigationViewModel(application: Application) : AndroidViewModel(applicati
 
     var solverMode = mutableStateOf(
         try {
-            SolverMode.valueOf(prefs.getString("solver_mode", SolverMode.ITERATIVE.name) ?: SolverMode.ITERATIVE.name)
-        } catch (_: Exception) { SolverMode.ITERATIVE }
+            SolverMode.valueOf(prefs.getString("solver_mode", SolverMode.ONE_SHOT.name) ?: SolverMode.ONE_SHOT.name)
+        } catch (_: Exception) { SolverMode.ONE_SHOT }
     )
 
     var isRedTintMode = mutableStateOf(prefs.getBoolean("is_red_tint_mode", false))
