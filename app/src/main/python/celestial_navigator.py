@@ -1292,13 +1292,20 @@ def _median_fix(lats, lons):
     NaN when there are too few fixes to say anything, rather than 0.0.
     """
     median_lat = float(np.median(lats))
-    median_lon = float(np.median(lons))
+    # Longitude jumps from +180 to -180 at the date line, where a plain median of
+    # 179.95 and -179.97 gives ~0. Work with offsets from the mean direction.
+    lon_rad = np.radians(lons)
+    ref_lon = float(np.degrees(np.arctan2(np.mean(np.sin(lon_rad)),
+                                          np.mean(np.cos(lon_rad)))))
+    lon_offsets = (np.asarray(lons, dtype=float) - ref_lon + 180.0) % 360.0 - 180.0
+    median_offset = float(np.median(lon_offsets))
+    median_lon = (ref_lon + median_offset + 180.0) % 360.0 - 180.0
     n = len(lats)
     if n < MIN_FIXES_FOR_SPREAD:
         return median_lat, median_lon, float("nan")
 
     lat_sigma = float(np.median(np.abs(np.array(lats) - median_lat))) * 60.0 * MAD_TO_SIGMA
-    lon_sigma = (float(np.median(np.abs(np.array(lons) - median_lon)))
+    lon_sigma = (float(np.median(np.abs(lon_offsets - median_offset)))
                  * 60.0 * abs(np.cos(np.radians(median_lat))) * MAD_TO_SIGMA)
     sigma_nm = float(np.sqrt(lat_sigma ** 2 + lon_sigma ** 2))
     return median_lat, median_lon, MEDIAN_SE_FACTOR * sigma_nm / np.sqrt(n)

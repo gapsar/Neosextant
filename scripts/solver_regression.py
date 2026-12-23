@@ -10,6 +10,7 @@ database. Usage:
   B) calibrate -> apply -> solve round trip returns to truth
   C) _median_fix / _lsq_position_uncertainty behave sanely
   D) affine calibration + refraction: fit at some attitudes, solve at others
+  F) _median_fix across the 180 deg meridian
 """
 import sys, types, json, numpy as np
 import os
@@ -177,6 +178,21 @@ u_good=cn._lsq_position_uncertainty([10.,130.,250.],[1.,-1.,.5])
 u_bad=cn._lsq_position_uncertainty([10.,20.,30.],[1.,-1.,.5])
 print(f"C) n=1 -> {r1} (expect nan), n=7 -> {r7:.2f} nmi")
 print(f"   geometry: spread azimuths {u_good:.2f} nmi vs clustered {u_bad:.2f} nmi  [bad must be larger]")
-ok = (max(errsA)<0.01 and np.max(errsB)<0.1 and np.max(errsD)<0.05 and r1!=r1 and u_bad>u_good
+# --- F: median across the 180 deg meridian ---
+# A plain median of 179.95 and -179.97 is ~0: the other side of the Earth. The
+# same fixes moved to 10 deg E must give the same answer, moved back.
+f_bad=0
+for d_lon in ([-0.05,0.03,-0.01,0.02,-0.04,0.05],      # even count
+              [-0.05,0.03,-0.01,0.02,-0.04,0.05,0.01],  # odd count
+              [-0.02,0.03]):                            # two slots
+    lats_f=list(rng.normal(-17,0.02,len(d_lon)))
+    wrapped=[(180+d+180)%360-180 for d in d_lon]
+    la1,lo1,sp1=cn._median_fix(lats_f,wrapped)
+    la2,lo2,sp2=cn._median_fix(lats_f,[10+d for d in d_lon])
+    off=((lo1-180)-(lo2-10)+180)%360-180
+    same_spread=(sp1!=sp1 and sp2!=sp2) or abs(sp1-sp2)<1e-6
+    if la1!=la2 or abs(off)>1e-9 or not same_spread or not -180<=lo1<180: f_bad+=1
+print(f"F) median across 180 deg: {f_bad}/3 wrong [expect 0]")
+ok = (f_bad==0 and max(errsA)<0.01 and np.max(errsB)<0.1 and np.max(errsD)<0.05 and r1!=r1 and u_bad>u_good
       and branch_bad==0 and max(mis_err)<1e-6)
 print(f"\n{'PASS' if ok else 'FAIL'}")
