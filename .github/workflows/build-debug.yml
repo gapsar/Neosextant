@@ -1,0 +1,42 @@
+# Builds the debug APK, for tests. Start it by hand:
+# Actions > Build debug APK > Run workflow. The APK is on the page of the run.
+#
+# It uses no secret. Gradle makes a new debug key for each run, so an APK from
+# here cannot update an installed app: uninstall that app first.
+name: Build debug APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Chaquopy needs the same Python version as the app (3.10).
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.10"
+
+      # gradle.properties has the Java path of the development computer.
+      - name: Build
+        run: ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" :app:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neosextant-debug-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
