@@ -1,0 +1,89 @@
+# Builds the release APK, signs it and publishes it on the Releases page.
+# Every 5 days, if there is a commit that has no build yet. To build at any
+# time: Actions > Build release APK > Run workflow.
+#
+# Needs two repository secrets: KEYSTORE_B64 (the key file in base64) and
+# KEYSTORE_PASSWORD. Only the signing step can read them.
+name: Build release APK
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 */5 * *"
+
+permissions:
+  contents: write   # to create the release
+
+concurrency: build-release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TAG: build-${{ github.run_number }}
+    steps:
+      - name: Look for new commits
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.KEYSTORE_B64 != '' && secrets.KEYSTORE_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEY" != true ]; then
+            echo "::error::Add the secrets KEYSTORE_B64 and KEYSTORE_PASSWORD first."
+            exit 1
+          fi
+          built=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/build-" --jq '.[].object.sha')
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && grep -qx "$GITHUB_SHA" <<< "$built"; then
+            echo "No new commit since the last build."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.check.outputs.build == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        if: steps.check.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Chaquopy needs the same Python version as the app (3.10).
+      - uses: actions/setup-python@v6
+        if: steps.check.outputs.build == 'true'
+        with:
+          python-version: "3.10"
+
+      # gradle.properties has the Java path of the development computer.
+      - name: Build
+        if: steps.check.outputs.build == 'true'
+        run: |
+          export VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME" :app:assembleRelease
+
+      - name: Sign
+        if: steps.check.outputs.build == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          key="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$key"' EXIT
+          base64 -d <<< "$KEYSTORE_B64" > "$key"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD \
+            --out "Neosextant-$TAG.apk" app/build/outputs/apk/release/app-release-unsigned.apk
+          "$apksigner" verify --print-certs "Neosextant-$TAG.apk"
+
+      - name: Publish
+        if: steps.check.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "Neosextant-$TAG.apk" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Neosextant $TAG" \
+            --notes "Automatic build of commit $GITHUB_SHA. Not tested on a phone."

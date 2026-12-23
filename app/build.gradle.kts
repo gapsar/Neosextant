@@ -22,7 +22,9 @@ android {
         applicationId = "io.github.gapsar.neosextant"
         minSdk = 25
         targetSdk = 35
-        versionCode = 7
+        // The GitHub build sets VERSION_CODE, which increases with each build.
+        // Android refuses to install a lower code over a higher one.
+        versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 7
         versionName = "1.06"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
