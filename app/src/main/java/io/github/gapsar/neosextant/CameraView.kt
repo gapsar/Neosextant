@@ -123,6 +123,8 @@ fun CameraView(
     // The sensor inputs of one shot and the calibration in use, for the shot record.
     shotSensorRecord: (MainActivity.ExposureWindow?) -> ShotSensorRecord? = { null },
     sensorModelJson: () -> JSONObject = { JSONObject() },
+    // The unfiltered sensor events of the last BurstSensorLog.HISTORY_NS.
+    snapshotRawSensors: () -> List<RawSensorSample> = { emptyList() },
     iso: Int,
     exposureTimeMs: Int
 ) {
@@ -571,6 +573,9 @@ fun CameraView(
 
                                 burstProgress = ""
 
+                                // Taken now, before new events push the start of the burst out.
+                                val rawSensors = snapshotRawSensors()
+
                                 // Mark calibration used once for the whole burst
                                 markCalibrationUsed()
 
@@ -600,12 +605,14 @@ fun CameraView(
                                 val appContext = context.applicationContext
                                 val job = processingScope.launch(Dispatchers.IO) {
                                     try {
+                                        var currentImage = newImageInfo.copy(
+                                            sensorFile = BurstSensorLog.write(
+                                                appContext, newImageInfo.id, rawSensors))
+
                                         ensureChaquopyTmpDir(appContext)
                                         val py = Python.getInstance()
                                         val pythonScript = py.getModule("celestial_navigator")
                                         val intrinsicsStr = intrinsicsJson ?: "{}"
-
-                                        var currentImage = newImageInfo
 
                                         for (idx in burstData.indices) {
                                             val sub = burstData[idx]

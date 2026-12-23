@@ -75,7 +75,8 @@ class HistoryRepository(private val context: Context) {
      * Writes every entry, with its shot records and true position, to
      * files/exports/history_<UTC time>.json for the offline evaluation. The
      * sensor CSVs stay in files/sensor_logs/: the script matches them to the
-     * shots by the elapsedRealtime clock, so they are not copied.
+     * shots by the elapsedRealtime clock, so they are not copied. The unfiltered
+     * sensor data of each burst is in files/burst_sensors/, named by "sensorFile".
      * Centroids and matched stars are left out: the evaluation does not use
      * them and they are most of the size. Returns the file.
      */
@@ -122,11 +123,13 @@ class HistoryRepository(private val context: Context) {
     }
 
     fun deleteEntry(entryId: Long) {
+        var sensorFiles = emptyList<String>()
         // S-02: Delete associated image files before removing the DB entry
         try {
             val entity = historyDao.getById(entryId)
             if (entity != null) {
                 val images = deserializeImages(entity.imagesJson)
+                sensorFiles = images.mapNotNull { it.sensorFile }
                 images.forEach { img ->
                     try {
                         val path = img.uri.path
@@ -146,6 +149,13 @@ class HistoryRepository(private val context: Context) {
             Log.w("HistoryRepo", "Failed to clean up image files for entry $entryId", e)
         }
         historyDao.deleteById(entryId)
+        // Successive fixes of one session share their bursts: keep a sensor file
+        // while another entry still refers to it.
+        if (sensorFiles.isNotEmpty()) {
+            val others = historyDao.getAll()
+            sensorFiles.filter { name -> others.none { it.imagesJson?.contains(name) == true } }
+                .forEach { BurstSensorLog.delete(context, it) }
+        }
         Log.d("HistoryRepo", "Deleted entry $entryId")
     }
 
@@ -162,6 +172,7 @@ class HistoryRepository(private val context: Context) {
         } catch (e: Exception) {
             Log.w("HistoryRepo", "Failed to clean up history image directory", e)
         }
+        BurstSensorLog.deleteAll(context)
         historyDao.deleteAll()
         Log.d("HistoryRepo", "Cleared all history")
     }
@@ -272,6 +283,7 @@ class HistoryRepository(private val context: Context) {
                 // know, and it was previously thrown away.
                 img.gravityVector?.let { obj.put("gravityVector", vec3Json(it)) }
                 img.sensorModelJson?.let { obj.put("sensorModel", org.json.JSONObject(it)) }
+                img.sensorFile?.let { obj.put("sensorFile", it) }
 
                 // Per-shot burst detail, deliberately WITHOUT centroids or matched
                 // stars: those dominate the record size and are not needed for
@@ -407,7 +419,8 @@ class HistoryRepository(private val context: Context) {
                         tetra3Result = tetra3Result,
                         lopData = lopData,
                         burstSubResults = subs,
-                        sensorModelJson = obj.optJSONObject("sensorModel")?.toString()
+                        sensorModelJson = obj.optJSONObject("sensorModel")?.toString(),
+                        sensorFile = if (obj.has("sensorFile")) obj.getString("sensorFile") else null
                     )
                     result.add(img)
                 }

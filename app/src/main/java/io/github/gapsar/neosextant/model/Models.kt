@@ -82,5 +82,7 @@ data class ImageData(
     val lopData: LineOfPositionData? = null,
     val burstSubResults: List<BurstSubResult> = emptyList(),
     // JSON of the sensor calibration and the atmosphere used for this burst
-    val sensorModelJson: String? = null
+    val sensorModelJson: String? = null,
+    // Unfiltered sensor events around this burst: a file name, see BurstSensorLog
+    val sensorFile: String? = null
 )

@@ -1,7 +1,8 @@
 """Offline evaluation of NeoSextant fixes against a true position.
 
 Reads a History export (files/exports/history_*.json, from the Export button)
-and, optionally, the sensor CSVs (files/sensor_logs/). Recomputes every fix
+and, optionally, the sensor CSVs: files/sensor_logs/ (debug recording) or
+files/burst_sensors/ (one per burst, always saved). Recomputes every fix
 with the app's own solver (celestial_navigator.py, imported, not copied) and
 prints:
 

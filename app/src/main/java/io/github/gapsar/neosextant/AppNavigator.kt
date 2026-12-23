@@ -46,6 +46,7 @@ fun AppNavigator(
     getOneshotAffineUp: (MainActivity.ExposureWindow?) -> SensorCalibrator.Vec3? = { null },
     shotSensorRecord: (MainActivity.ExposureWindow?) -> ShotSensorRecord? = { null },
     sensorModelJson: () -> org.json.JSONObject = { org.json.JSONObject() },
+    snapshotRawSensors: () -> List<RawSensorSample> = { emptyList() },
     sensorCalibrator: SensorCalibrator,
     sensorPipeline: SensorPipeline,
     rawAccelState: State<SensorCalibrator.Vec3>,
@@ -284,6 +285,7 @@ fun AppNavigator(
                 getOneshotAffineUp = getOneshotAffineUp,
                 shotSensorRecord = shotSensorRecord,
                 sensorModelJson = sensorModelJson,
+                snapshotRawSensors = snapshotRawSensors,
                 iso = vm.iso.value,
                 exposureTimeMs = vm.exposureTimeMs.value
             )

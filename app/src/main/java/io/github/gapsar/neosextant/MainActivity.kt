@@ -83,6 +83,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         TimeWindowBuffer<StabilityWeightedSample>(ROLLING_BUFFER_NS) { it.timestampNs }
     @Volatile private var currentGyroMagnitude: Float = 0f
 
+    // Unfiltered sensor events, saved with each burst (see BurstSensorLog).
+    private val rawSensorHistory =
+        TimeWindowBuffer<RawSensorSample>(BurstSensorLog.HISTORY_NS) { it.timeNs }
+
     // Buffers for debugging/logging
     private var lastRawAccel = FloatArray(3)
     private var lastRawGyro = FloatArray(3)
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                             getOneshotAffineUp = ::getOneshotAffineUp,
                             shotSensorRecord = ::shotSensorRecord,
                             sensorModelJson = ::sensorModelJson,
+                            snapshotRawSensors = rawSensorHistory::snapshot,
                             sensorCalibrator = sensorCalibrator,
                             sensorPipeline = sensorPipeline,
                             rawAccelState = currentRawAccel,
@@ -259,6 +264,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         getOneshotAffineUp = ::getOneshotAffineUp,
                             shotSensorRecord = ::shotSensorRecord,
                             sensorModelJson = ::sensorModelJson,
+                            snapshotRawSensors = rawSensorHistory::snapshot,
                         sensorCalibrator = sensorCalibrator,
                         sensorPipeline = sensorPipeline,
                         rawAccelState = currentRawAccel,
@@ -370,6 +376,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     lastRawGyro[1] = it.values[1]
                     lastRawGyro[2] = it.values[2]
                     lastGyroEventNs = sampleTimestampNs(it.timestamp)
+                    rawSensorHistory.add(RawSensorSample(
+                        'G', lastGyroEventNs, it.values[0], it.values[1], it.values[2]))
                     // Feed gyro data to fusion filter for gravity prediction
                     sensorFusion.onGyroscopeChanged(
                         it.values[0], it.values[1], it.values[2],
@@ -396,6 +404,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     lastRawAccel[0] = it.values[0]
                     lastRawAccel[1] = it.values[1]
                     lastRawAccel[2] = it.values[2]
+                    rawSensorHistory.add(RawSensorSample(
+                        'A', sampleTimestampNs(it.timestamp), it.values[0], it.values[1], it.values[2]))
                     
                     val raw = SensorCalibrator.Vec3(it.values[0], it.values[1], it.values[2])
                     currentRawAccel.value = raw
