@@ -261,6 +261,11 @@ object S {
         "1-Shot : Fixe instantanément votre position à l'aide d'une seule image, en analysant son orientation vs la gravité de la Terre.",
         "1-Shot: Fija instantáneamente tu posición usando una sola imagen, analizando la orientación respecto a la gravedad."
     )
+    @Composable fun burstsReady(ready: Int): String = s(
+        "$ready of 3 bursts ready. The position needs 3.",
+        "$ready rafale(s) prête(s) sur 3. Il en faut 3 pour la position.",
+        "$ready de 3 ráfagas listas. La posición necesita 3."
+    )
     val estimatedPosition: String @Composable get() = s("Estimated Position", "Position estimée", "Posición estimada")
     val latitudeLabel: String @Composable get() = s("Latitude (°N)", "Latitude (°N)", "Latitud (°N)")
     val latitudeRange: String @Composable get() = s("Latitude must be between -90 and 90", "La latitude doit être comprise entre -90 et 90", "La latitud debe estar entre -90 y 90")

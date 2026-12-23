@@ -298,6 +298,11 @@ fun CameraView(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp)
             ) {
+                // One burst is enough in 1-Shot. The other modes wait for three, and
+                // without this line the app looks stuck after the first one.
+                if (solverMode != SolverMode.ONE_SHOT && readyCount < 3) {
+                    Text(S.burstsReady(readyCount), style = MaterialTheme.typography.titleSmall)
+                }
                 val maxSlots = if (solverMode == SolverMode.ITERATIVE || solverMode == SolverMode.ONE_SHOT) Math.max(3, java.lang.Math.min(6, capturedImages.size + 1)) else 3
                 androidx.compose.foundation.lazy.LazyRow(
                     modifier = Modifier
