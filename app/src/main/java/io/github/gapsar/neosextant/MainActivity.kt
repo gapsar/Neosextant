@@ -79,7 +79,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         val rawGravity: SensorCalibrator.Vec3 = SensorCalibrator.Vec3(0f, 0f, 0f),
         val rawMagnitude: Float = 0f
     )
-    private val rollingBuffer = java.util.ArrayDeque<StabilityWeightedSample>(ROLLING_BUFFER_SIZE)
+    private val rollingBuffer =
+        TimeWindowBuffer<StabilityWeightedSample>(ROLLING_BUFFER_NS) { it.timestampNs }
     @Volatile private var currentGyroMagnitude: Float = 0f
 
     // Buffers for debugging/logging
@@ -102,11 +103,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var emaInitialized = false
 
     companion object {
-        /** ~3 seconds at SENSOR_DELAY_GAME (~50 Hz). */
-        private const val ROLLING_BUFFER_SIZE = 150
+        /** Must outlast the exposure plus the JPEG encode and write (~0.5 s). */
+        private const val ROLLING_BUFFER_NS = 3_000_000_000L
 
-        /** Fallback window (~500 ms at 50 Hz) when no exposure window is known. */
-        private const val GRAVITY_WINDOW_SAMPLES = 25
+        /** Fallback window when no usable exposure window is known. */
+        private const val GRAVITY_WINDOW_NS = 500_000_000L
 
         /** Below this many in-exposure samples, widen about the midpoint instead. */
         private const val MIN_EXPOSURE_WINDOW_SAMPLES = 5
@@ -454,18 +455,15 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         lastRawAccel[1] * lastRawAccel[1] +
                         lastRawAccel[2] * lastRawAccel[2]
                     )
-                    synchronized(rollingBuffer) {
-                        if (rollingBuffer.size >= ROLLING_BUFFER_SIZE) rollingBuffer.poll()
-                        rollingBuffer.add(
-                            StabilityWeightedSample(
-                                fusedGravity,
-                                currentGyroMagnitude,
-                                sampleTimestampNs(it.timestamp),
-                                rawFusedGravity,
-                                rawAccelMag
-                            )
+                    rollingBuffer.add(
+                        StabilityWeightedSample(
+                            fusedGravity,
+                            currentGyroMagnitude,
+                            sampleTimestampNs(it.timestamp),
+                            rawFusedGravity,
+                            rawAccelMag
                         )
-                    }
+                    )
 
                     // Apply EMA (Exponential Moving Average) for Real-Time Wave Correction
                     // tau = 15 seconds. dt ~ 0.02s at 50Hz. alpha = dt/tau = 0.00133
@@ -669,8 +667,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
      * exposures can span fewer than a couple of sensor ticks).
      */
     private fun selectWindow(exposure: ExposureWindow?): List<StabilityWeightedSample>? {
-        val all: List<StabilityWeightedSample>
-        synchronized(rollingBuffer) { all = rollingBuffer.toList() }
+        val all = rollingBuffer.snapshot()
         if (all.isEmpty()) {
             Log.d("MainActivity", "Rolling buffer empty.")
             return null
@@ -683,8 +680,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             // Too few in-window samples: widen symmetrically about the exposure
             // midpoint rather than silently reverting to a stale window.
             val mid = (exposure.startNs + exposure.endNs) / 2
-            val widened = all.sortedBy { kotlin.math.abs(it.timestampNs - mid) }
-                .take(GRAVITY_WINDOW_SAMPLES)
+            val widened = all.filter {
+                kotlin.math.abs(it.timestampNs - mid) <= GRAVITY_WINDOW_NS / 2
+            }
             if (widened.isNotEmpty()) {
                 Log.d("MainActivity",
                     "Only ${inWindow.size} samples inside exposure; widened to ${widened.size} " +
@@ -692,7 +690,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 return widened
             }
         }
-        return if (all.size > GRAVITY_WINDOW_SAMPLES) all.takeLast(GRAVITY_WINDOW_SAMPLES) else all
+        val newest = all.last().timestampNs
+        return all.filter { it.timestampNs >= newest - GRAVITY_WINDOW_NS }
     }
 
     private class Aggregate(
